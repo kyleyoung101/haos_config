@@ -1,0 +1,385 @@
+blueprint:
+  name: Vacation Automation - Pretend someone is home
+  description: >-
+    Makes an empty house look lived in: lights (and switches that power lights) come on and go off as if someone
+    is moving from room to room, inside four time windows: wake-up, morning, evening and bedtime.
+
+
+    - The first light of the morning and the last light of the night are always in the bedroom.
+
+    - While a window is active, at least one light is on.
+
+    - A light stays on, or off, for at least 10 minutes (adjustable), so nothing flickers.
+
+    - Moving to another room: a light comes on there first, then the old room goes dark within minutes.
+
+    - It only acts while the away switch is on. While it is on, any listed light found on outside the windows is
+      turned off.
+
+
+    Give at least two rooms a light, or there is nowhere to move to.
+  domain: automation
+  source_url: https://github.com/kyleyoung101/haos_config/blob/main/automations/blueprints/vacation_automation.yaml
+  homeassistant:
+    min_version: 2024.10.0
+  input:
+    away_entity:
+      name: Away switch
+      description: The automation only acts while this is on. A toggle helper named "Vacation mode" works well.
+      selector:
+        entity:
+          filter:
+            - domain:
+                - input_boolean
+                - binary_sensor
+                - switch
+
+    rooms:
+      name: Rooms
+      icon: mdi:floor-plan
+      description: The lights in each room. Leave a room empty if you don't use it.
+      input:
+        bedroom_lights:
+          name: Bedroom
+          description: Required. The day starts and ends here.
+          selector: &lights_selector
+            entity:
+              multiple: true
+              filter:
+                - domain:
+                    - light
+                    - switch
+        living_room_lights:
+          name: Living room
+          default: []
+          selector: *lights_selector
+        office_lights:
+          name: Office
+          default: []
+          selector: *lights_selector
+        kitchen_lights:
+          name: Kitchen
+          default: []
+          selector: *lights_selector
+        bathroom_lights:
+          name: Bathroom
+          default: []
+          selector: *lights_selector
+        other_lights:
+          name: Other room
+          default: []
+          selector: *lights_selector
+
+    wakeup:
+      name: Wake-up
+      icon: mdi:weather-sunset-up
+      description: Starts with a bedroom light, whichever rooms you pick.
+      input:
+        wakeup_start:
+          name: Wake-up start
+          default: "06:00:00"
+          selector:
+            time: {}
+        wakeup_end:
+          name: Wake-up end
+          default: "07:30:00"
+          selector:
+            time: {}
+        wakeup_rooms:
+          name: Wake-up rooms
+          default:
+            - bedroom
+            - bathroom
+          selector: &rooms_selector
+            select:
+              multiple: true
+              options:
+                - label: Bedroom
+                  value: bedroom
+                - label: Living room
+                  value: living_room
+                - label: Office
+                  value: office
+                - label: Kitchen
+                  value: kitchen
+                - label: Bathroom
+                  value: bathroom
+                - label: Other room
+                  value: other
+
+    morning:
+      name: Morning
+      icon: mdi:coffee
+      input:
+        morning_start:
+          name: Morning start
+          default: "07:30:00"
+          selector:
+            time: {}
+        morning_end:
+          name: Morning end
+          default: "10:00:00"
+          selector:
+            time: {}
+        morning_rooms:
+          name: Morning rooms
+          default:
+            - kitchen
+            - living_room
+            - office
+          selector: *rooms_selector
+
+    evening:
+      name: Evening
+      icon: mdi:sofa
+      input:
+        evening_start:
+          name: Evening start
+          default: "16:00:00"
+          selector:
+            time: {}
+        evening_end:
+          name: Evening end
+          default: "20:30:00"
+          selector:
+            time: {}
+        evening_rooms:
+          name: Evening rooms
+          default:
+            - kitchen
+            - living_room
+            - office
+            - other
+          selector: *rooms_selector
+
+    bedtime:
+      name: Bedtime
+      icon: mdi:bed
+      description: Ends with a bedroom light, whichever rooms you pick.
+      input:
+        bedtime_start:
+          name: Bedtime start
+          default: "20:30:00"
+          selector:
+            time: {}
+        bedtime_end:
+          name: Bedtime end
+          default: "22:30:00"
+          selector:
+            time: {}
+        bedtime_rooms:
+          name: Bedtime rooms
+          default:
+            - living_room
+            - bathroom
+            - bedroom
+          selector: *rooms_selector
+
+    timing:
+      name: Randomness
+      icon: mdi:dice-multiple
+      collapsed: true
+      input:
+        min_minutes:
+          name: Minimum time between changes
+          description: A light stays on, or off, for at least this long.
+          default: 10
+          selector:
+            number:
+              min: 10
+              max: 30
+              unit_of_measurement: min
+        average_stay_minutes:
+          name: Average time in a room
+          description: How long "someone" stays in a room, on average, before moving on.
+          default: 35
+          selector:
+            number:
+              min: 15
+              max: 120
+              step: 5
+              unit_of_measurement: min
+        off_spread_minutes:
+          name: Spread around window ends
+          description: >-
+            After the last window of the morning or the night, the lights go off at random moments within this
+            time. The move to a new window's rooms is spread the same way.
+          default: 15
+          selector:
+            number:
+              min: 0
+              max: 30
+              unit_of_measurement: min
+
+mode: single
+max_exceeded: silent
+
+triggers:
+  - trigger: time_pattern
+    minutes: "*"
+
+conditions:
+  - condition: state
+    entity_id: !input away_entity
+    state: "on"
+
+actions:
+  - variables:
+      bedroom_lights: !input bedroom_lights
+      living_room_lights: !input living_room_lights
+      office_lights: !input office_lights
+      kitchen_lights: !input kitchen_lights
+      bathroom_lights: !input bathroom_lights
+      other_lights: !input other_lights
+      wakeup_start: !input wakeup_start
+      wakeup_end: !input wakeup_end
+      wakeup_rooms: !input wakeup_rooms
+      morning_start: !input morning_start
+      morning_end: !input morning_end
+      morning_rooms: !input morning_rooms
+      evening_start: !input evening_start
+      evening_end: !input evening_end
+      evening_rooms: !input evening_rooms
+      bedtime_start: !input bedtime_start
+      bedtime_end: !input bedtime_end
+      bedtime_rooms: !input bedtime_rooms
+      min_minutes: !input min_minutes
+      average_stay_minutes: !input average_stay_minutes
+      off_spread_minutes: !input off_spread_minutes
+
+  # Decides this minute's changes: a list of {entity, action}. Where "someone" is, is the room whose light came on
+  # last, read from Home Assistant itself. Nothing is stored, so a restart does no harm.
+  - variables:
+      changes: >-
+        {% set rooms = {
+          'bedroom': bedroom_lights,
+          'living_room': living_room_lights,
+          'office': office_lights,
+          'kitchen': kitchen_lights,
+          'bathroom': bathroom_lights,
+          'other': other_lights
+        } %}
+        {% set windows = [
+          ('wakeup', wakeup_start, wakeup_end, wakeup_rooms),
+          ('morning', morning_start, morning_end, morning_rooms),
+          ('evening', evening_start, evening_end, evening_rooms),
+          ('bedtime', bedtime_start, bedtime_end, bedtime_rooms)
+        ] %}
+        {% set minute = now().hour * 60 + now().minute %}
+
+        {# The active window, or else the one that ended last (since: minutes ago) #}
+        {% set w = namespace(name='', rooms=[], into=0, left=0, since=1440, ended='') %}
+        {% for name, start, end, names in windows %}
+          {% set s = start.split(':')[0] | int * 60 + start.split(':')[1] | int %}
+          {% set f = end.split(':')[0] | int * 60 + end.split(':')[1] | int %}
+          {% if (minute - s) % 1440 < (f - s) % 1440 %}
+            {% set w.name = name %}
+            {% set w.rooms = names %}
+            {% set w.into = (minute - s) % 1440 %}
+            {% set w.left = (f - minute) % 1440 %}
+          {% elif f != s and (minute - f) % 1440 < w.since %}
+            {% set w.since = (minute - f) % 1440 %}
+            {% set w.ended = name %}
+          {% endif %}
+        {% endfor %}
+
+        {# lit: on now. idle: off now. aged: unchanged for the minimum time. here: the room lit last. #}
+        {% set ns = namespace(lit=[], idle=[], aged=[], here='', newest=0, on=[], off=[]) %}
+        {% for room, lights in rooms.items() %}
+          {% for e in lights if states(e) in ['on', 'off'] and e not in ns.lit + ns.idle %}
+            {% set changed = states[e].last_changed | as_timestamp %}
+            {% if as_timestamp(now()) - changed >= min_minutes * 60 %}
+              {% set ns.aged = ns.aged + [e] %}
+            {% endif %}
+            {% if states(e) == 'off' %}
+              {% set ns.idle = ns.idle + [e] %}
+            {% else %}
+              {% set ns.lit = ns.lit + [e] %}
+              {% if changed > ns.newest %}
+                {% set ns.newest = changed %}
+                {% set ns.here = room %}
+              {% endif %}
+            {% endif %}
+          {% endfor %}
+        {% endfor %}
+        {% set bedroom = rooms['bedroom'] %}
+        {# Going to bed: the end of the bedtime window belongs to the bedroom. A bedroom light still on counts. #}
+        {% set to_bed = w.name == 'bedtime' and w.left <= min_minutes + 15 %}
+        {% if to_bed and bedroom | select('in', ns.lit) | list %}
+          {% set ns.here = 'bedroom' %}
+        {% endif %}
+        {% set here_lights = rooms.get(ns.here, []) %}
+
+        {% if w.name %}
+          {% set go = namespace(lights=[]) %}
+          {% for room in (['bedroom'] if to_bed else w.rooms) if room != ns.here %}
+            {% set go.lights = go.lights + rooms.get(room, []) | select('in', ns.idle) | list %}
+          {% endfor %}
+          {% set rested = go.lights | select('in', ns.aged) | list %}
+
+          {% if not ns.lit %}
+            {# The house is dark: the day starts in the bedroom, any other window in one of its rooms. #}
+            {% set wake = bedroom | select('in', ns.idle) | list if w.name == 'wakeup' else [] %}
+            {% set pick = wake or rested or go.lights or ns.idle %}
+            {% set ns.on = [pick | random] if pick else [] %}
+          {% else %}
+            {% if to_bed %}
+              {% set stay = w.left - min_minutes %}
+            {% elif ns.here not in w.rooms %}
+              {% set stay = off_spread_minutes - w.into %}
+            {% else %}
+              {% set stay = average_stay_minutes - min_minutes %}
+            {% endif %}
+            {% set settled = here_lights | select('in', ns.lit) | reject('in', ns.aged) | list | count == 0 %}
+            {% set must = to_bed or ns.here not in w.rooms %}
+            {% if rested and (settled or must) and range([stay | int, 1] | max) | random == 0 %}
+              {# Move to another room. #}
+              {% set ns.on = [rested | random] %}
+            {% elif not must %}
+              {# Stay, and now and then switch a second light in this room on or off. #}
+              {% set extra = here_lights | select('in', ns.idle) | select('in', ns.aged) | list %}
+              {% set here_lit = here_lights | select('in', ns.lit) | list %}
+              {% if extra and range(20) | random == 0 %}
+                {% set ns.on = [extra | random] %}
+              {% elif here_lit | count > 1 and settled and range(25) | random == 0 %}
+                {% set ns.off = [here_lit | random] %}
+              {% endif %}
+            {% endif %}
+            {# The rooms already left go dark within minutes. #}
+            {% for e in ns.lit if e not in here_lights and e in ns.aged and range(4) | random == 0 %}
+              {% set ns.off = ns.off + [e] %}
+            {% endfor %}
+          {% endif %}
+        {% else %}
+          {# No window: everything off, spread out. At night the bedroom waits for the other rooms (not forever). #}
+          {% set others = ns.lit | reject('in', bedroom) | list %}
+          {% set wait = w.ended == 'bedtime' and others and w.since < off_spread_minutes + 30 %}
+          {% for e in ns.lit if e in ns.aged and not (wait and e in bedroom) %}
+            {% if range([off_spread_minutes - w.since, 1] | max | int) | random == 0 %}
+              {% set ns.off = ns.off + [e] %}
+            {% endif %}
+          {% endfor %}
+        {% endif %}
+
+        {% set out = namespace(changes=[]) %}
+        {% for e in ns.on %}
+          {% set out.changes = out.changes + [{'entity': e, 'action': 'turn_on'}] %}
+        {% endfor %}
+        {% for e in ns.off %}
+          {% set out.changes = out.changes + [{'entity': e, 'action': 'turn_off'}] %}
+        {% endfor %}
+        {{ out.changes }}
+
+  # On before off, a few seconds apart, never on the exact minute.
+  - repeat:
+      for_each: "{{ changes }}"
+      sequence:
+        - delay:
+            seconds: "{{ range(1, 13) | random }}"
+        - condition: state
+          entity_id: !input away_entity
+          state: "on"
+        - action: "homeassistant.{{ repeat.item.action }}"
+          target:
+            entity_id: "{{ repeat.item.entity }}"
+          continue_on_error: true
